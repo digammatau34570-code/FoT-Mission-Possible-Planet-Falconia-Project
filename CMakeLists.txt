@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 4.3)
+project(FoT_Mission_Possible_Project_Falconia_Project)
+
+set(CMAKE_CXX_STANDARD 20)
+
+add_executable(FoT_Mission_Possible_Project_Falconia_Project main.cpp)
