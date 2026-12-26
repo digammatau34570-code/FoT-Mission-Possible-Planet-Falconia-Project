@@ -1,0 +1,35 @@
+# --- Generated Telemetry & Runtime IPC Files ---
+*.csv
+motor_commands.txt
+motor_commands.tmp
+
+# --- ParaView Data & State Files ---
+*.vtp
+*.vtk
+*.vtu
+*.pvd
+*.pvsm
+
+# --- Compiled C++ & Fortran Binaries ---
+*.exe
+*.dll
+*.so
+*.dylib
+*.o
+*.obj
+*.mod
+
+# --- CMake & CLion Build Directories ---
+cmake-build-debug/
+cmake-build-release/
+cmake-build-*/
+.idea/
+
+# --- Python Cache & Virtual Environments ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# --- MATLAB Autosave Files ---
+*.asv
