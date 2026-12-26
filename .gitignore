@@ -1,16 +1,8 @@
-# --- Generated Telemetry & Runtime IPC Files ---
-*.csv
+# --- Runtime IPC Files ---
 motor_commands.txt
 motor_commands.tmp
 
-# --- ParaView Data & State Files ---
-*.vtp
-*.vtk
-*.vtu
-*.pvd
-*.pvsm
-
-# --- Compiled C++ & Fortran Binaries ---
+# --- Compiled C, C++ & Fortran Binaries ---
 *.exe
 *.dll
 *.so
