@@ -18,7 +18,9 @@
     <option name="reloaded" value="true" />
   </component>
   <component name="CMakeRunConfigurationManager">
-    <generated />
+    <generated>
+      <config projectName="PiRover" targetName="PiRover" />
+    </generated>
   </component>
   <component name="CMakeSettings">
     <configurations>
@@ -27,10 +29,12 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="8296097c-fab8-4a2c-9a70-f6d644ee1b74" name="Changes" comment="">
-      <change afterPath="$PROJECT_DIR$/Windows PC Data Cleaning and Management (Python)/Connection (Python)/python_to_fortran.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Windows PC Data Cleaning and Management (Python)/Connection (Python)/python_to_sql.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Windows PC Data Cleaning and Management (Python)/Connection (Python)/python_to_paraview.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Raspberry Pi Rover Control (C++)/main.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/Raspberry Pi Rover Control (C++)/main.cpp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Raspberry Pi Rover Control (C++)/mock_gpio/lgpio.h" beforeDir="false" afterPath="$PROJECT_DIR$/Raspberry Pi Rover Control (C++)/mock_gpio/lgpio.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Windows PC Computation (Fortran)/rover_decision_making.f90" beforeDir="false" afterPath="$PROJECT_DIR$/Windows PC Computation (Fortran)/rover_decision_making.f90" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Windows PC Data Cleaning and Management (Python)/Connection (Python)/python_to_fortran.py" beforeDir="false" afterPath="$PROJECT_DIR$/Windows PC Data Cleaning and Management (Python)/Connection (Python)/python_to_fortran.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Windows PC Data Cleaning and Management (Python)/Data Cleaning (Python)/data_cleaning.py" beforeDir="false" afterPath="$PROJECT_DIR$/Windows PC Data Cleaning and Management (Python)/Data Cleaning (Python)/data_cleaning.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
@@ -79,6 +83,7 @@
     "CMake Application.PiRover.executor": "Run",
     "CidrDebugProfileConversion": "true",
     "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "Python.python_to_sql.executor": "Run",
     "RunOnceActivity.RadMigrateCodeStyle": "true",
     "RunOnceActivity.ShowReadmeOnStart": "true",
     "RunOnceActivity.cidr.known.project.marker": "true",

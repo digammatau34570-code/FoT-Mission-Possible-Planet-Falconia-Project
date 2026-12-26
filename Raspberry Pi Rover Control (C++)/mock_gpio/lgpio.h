@@ -31,6 +31,13 @@ inline int lgI2cOpen(int i2cDev, int i2cAddr, int i2cFlags) {
     return 1;
 }
 
+inline int lgI2cReadWordData(int handle, int i2cReg) {
+    if (i2cReg == 0x00) return 0x4000; // Simulated ADS1115 16-bit ADC light reading
+    if (i2cReg == 0xF6) return 0x6C00; // Simulated BMP180 raw temp/pressure
+    return 0x1234;
+}
+
+
 inline int lgI2cClose(int handle) { return 0; }
 inline int lgI2cWriteByteData(int handle, int i2cReg, int bVal) { return 0; }
 inline int lgI2cReadWordData(int handle, int i2cReg) { return 0x6C00; }

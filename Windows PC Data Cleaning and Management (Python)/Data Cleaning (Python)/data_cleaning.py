@@ -11,6 +11,7 @@ CLEAN_CSV_PATH = RAW_CSV_PATH.parent / "clean_telemetry.csv"
 dist_window = deque(maxlen=5)    # Median filter drops ultrasonic 999.0 spikes
 temp_window = deque(maxlen=3)    # Moving average smooths temperature jitter
 press_window = deque(maxlen=3)   # Moving average smooths barometer jitter
+photo_window = deque(maxlen=3)
 last_valid_dist = 400.0
 
 def clean_row(raw_parts: list[str]) -> dict | None:
@@ -49,6 +50,19 @@ def clean_row(raw_parts: list[str]) -> dict | None:
     if 300.0 <= raw_press <= 1100.0:
         press_window.append(raw_press)
     clean_press = float(statistics.mean(press_window)) if press_window else raw_press
+
+    # Add at top with other deques:
+
+    # Inside clean_row(raw_parts):
+    if len(raw_parts) != 9:
+        return None
+    # ... parse existing 8 columns, then:
+    raw_photo = float(raw_parts[8])
+    if 0.0 <= raw_photo <= 32767.0:
+        photo_window.append(raw_photo)
+    clean_photo = float(statistics.mean(photo_window)) if photo_window else raw_photo
+    # Include "photo_raw": round(clean_photo, 1) in returned dict and clean_telemetry.csv header/rows
+
 
     return {
         "timestamp_ms": timestamp_ms,

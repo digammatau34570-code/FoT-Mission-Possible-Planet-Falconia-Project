@@ -1,6 +1,9 @@
 #include <lgpio.h>
 #include <iostream>
-#include <fstream>   // <--- CSV: Required for file output
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <cmath>
 #include <thread>
 #include <chrono>
 #include <cstdint>
@@ -8,77 +11,85 @@
 // --- Motor Pins (BCM) ---
 constexpr int ENA = 12, IN1 = 17, IN2 = 27;
 constexpr int ENB = 18, IN3 = 22, IN4 = 23;
-constexpr float MOTOR_SPEED = 65.0f;
 constexpr int PWM_FREQ = 1000;
 
 // --- Sensor Pins (BCM) ---
 constexpr int US_TRIG = 24;
 constexpr int US_ECHO = 25;
-constexpr int RAIN_PIN = 5;       // Active LOW (0 = rain)
-constexpr int HUMITOR_PIN = 6;    // Active LOW (0 = moisture)
-constexpr int VIBRATION_PIN = 13; // Active HIGH (1 = shock/vibration)
+constexpr int RAIN_PIN = 5;
+constexpr int HUMITOR_PIN = 6;
+constexpr int VIBRATION_PIN = 13;
 constexpr int ENC_CLK = 19;
 constexpr int ENC_DT = 26;
+// Add near BMP180_ADDR at the top of main.cpp:
+constexpr int ADS1115_ADDR = 0x48;
+int adcHandle = -1;
 
-// --- BMP180 I2C Constants ---
+
 constexpr int BMP180_ADDR = 0x77;
-
-struct SensorData {
-    float distanceCm = 0.0f;
-    bool isRaining = false;
-    bool isHumidWet = false;
-    bool vibrationDetected = false;
-    long encoderTicks = 0;
-    float temperatureC = 0.0f;
-    float pressureHpa = 0.0f;
-};
 
 int gpioHandle = -1;
 int i2cHandle = -1;
 int lastEncClk = 0;
 
-void sleepMs(int ms) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+void sleepMs(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
+void sleepUs(int us) { std::this_thread::sleep_for(std::chrono::microseconds(us)); }
+
+// --- Drive Motors Using Signed PWM (-100.0% to +100.0% from Fortran) ---
+void applyMotorCommands(float leftPwm, float rightPwm) {
+    // Left Motor Direction & Speed
+    if (leftPwm > 0.5f) {
+        lgGpioWrite(gpioHandle, IN1, 1);
+        lgGpioWrite(gpioHandle, IN2, 0);
+    } else if (leftPwm < -0.5f) {
+        lgGpioWrite(gpioHandle, IN1, 0);
+        lgGpioWrite(gpioHandle, IN2, 1);
+    } else {
+        lgGpioWrite(gpioHandle, IN1, 0);
+        lgGpioWrite(gpioHandle, IN2, 0);
+    }
+    lgTxPwm(gpioHandle, ENA, PWM_FREQ, std::min(100.0f, std::abs(leftPwm)), 0, 0);
+
+    // Right Motor Direction & Speed
+    if (rightPwm > 0.5f) {
+        lgGpioWrite(gpioHandle, IN3, 1);
+        lgGpioWrite(gpioHandle, IN4, 0);
+    } else if (rightPwm < -0.5f) {
+        lgGpioWrite(gpioHandle, IN3, 0);
+        lgGpioWrite(gpioHandle, IN4, 1);
+    } else {
+        lgGpioWrite(gpioHandle, IN3, 0);
+        lgGpioWrite(gpioHandle, IN4, 0);
+    }
+    lgTxPwm(gpioHandle, ENB, PWM_FREQ, std::min(100.0f, std::abs(rightPwm)), 0, 0);
 }
 
-void sleepUs(int us) {
-    std::this_thread::sleep_for(std::chrono::microseconds(us));
+// --- Read Latest Motor Command Sent by Python/Fortran ---
+bool readMotorCommands(float &leftPwm, float &rightPwm) {
+    std::ifstream cmdFile("motor_commands.txt");
+    if (!cmdFile.is_open()) return false;
+
+    std::string line;
+    if (std::getline(cmdFile, line)) {
+        std::stringstream ss(line);
+        std::string leftStr, rightStr;
+        if (std::getline(ss, leftStr, ',') && std::getline(ss, rightStr, ',')) {
+            try {
+                leftPwm = std::stof(leftStr);
+                rightPwm = std::stof(rightStr);
+                return true;
+            } catch (...) {
+                return false;
+            }
+        }
+    }
+    return false;
 }
 
-// --- Motor Controls ---
-void setSpeed(float leftPct, float rightPct) {
-    lgTxPwm(gpioHandle, ENA, PWM_FREQ, leftPct, 0, 0);
-    lgTxPwm(gpioHandle, ENB, PWM_FREQ, rightPct, 0, 0);
-}
-
-void moveForward() {
-    setSpeed(MOTOR_SPEED, MOTOR_SPEED);
-    lgGpioWrite(gpioHandle, IN1, 1); lgGpioWrite(gpioHandle, IN2, 0);
-    lgGpioWrite(gpioHandle, IN3, 1); lgGpioWrite(gpioHandle, IN4, 0);
-}
-
-void moveBackward() {
-    setSpeed(MOTOR_SPEED, MOTOR_SPEED);
-    lgGpioWrite(gpioHandle, IN1, 0); lgGpioWrite(gpioHandle, IN2, 1);
-    lgGpioWrite(gpioHandle, IN3, 0); lgGpioWrite(gpioHandle, IN4, 1);
-}
-
-void turnRight() {
-    setSpeed(MOTOR_SPEED, MOTOR_SPEED);
-    lgGpioWrite(gpioHandle, IN1, 1); lgGpioWrite(gpioHandle, IN2, 0);
-    lgGpioWrite(gpioHandle, IN3, 0); lgGpioWrite(gpioHandle, IN4, 1);
-}
-
-void stopRover() {
-    setSpeed(0.0f, 0.0f);
-}
-
-// --- Sensor Reading Functions ---
+// --- Sensor Readers ---
 float readUltrasonicCm() {
-    lgGpioWrite(gpioHandle, US_TRIG, 0);
-    sleepUs(2);
-    lgGpioWrite(gpioHandle, US_TRIG, 1);
-    sleepUs(10);
+    lgGpioWrite(gpioHandle, US_TRIG, 0); sleepUs(2);
+    lgGpioWrite(gpioHandle, US_TRIG, 1); sleepUs(10);
     lgGpioWrite(gpioHandle, US_TRIG, 0);
 
     uint64_t timeout = lguTimestamp() + 30000000ULL;
@@ -100,18 +111,24 @@ float readUltrasonicCm() {
 void updateRotaryEncoder(long &ticks) {
     int currentClk = lgGpioRead(gpioHandle, ENC_CLK);
     if (currentClk != lastEncClk && currentClk == 1) {
-        if (lgGpioRead(gpioHandle, ENC_DT) != currentClk) {
-            ticks++;
-        } else {
-            ticks--;
-        }
+        if (lgGpioRead(gpioHandle, ENC_DT) != currentClk) ticks++;
+        else ticks--;
     }
     lastEncClk = currentClk;
+}
+int readPhotoresistorRaw() {
+    if (adcHandle < 0) return 0;
+    // Configure ADS1115: Single-shot mode, AIN0, +/-4.096V range, 128 SPS (0xC383)
+    lgI2cWriteWordData(adcHandle, 0x01, 0x83C3); // Byte-swapped for little-endian I2C
+    sleepMs(8);
+    int raw = lgI2cReadWordData(adcHandle, 0x00);
+    // Swap endianness from ADS1115 big-endian to host int16
+    int16_t val = static_cast<int16_t>(((raw & 0xFF) << 8) | ((raw >> 8) & 0xFF));
+    return (val < 0) ? 0 : val;
 }
 
 void readBmp180(float &tempC, float &pressureHpa) {
     if (i2cHandle < 0) return;
-
     lgI2cWriteByteData(i2cHandle, 0xF4, 0x2E);
     sleepMs(5);
     int rawTemp = lgI2cReadWordData(i2cHandle, 0xF6);
@@ -138,68 +155,46 @@ int main() {
     for (int pin : inputs) lgGpioClaimInput(gpioHandle, 0, pin);
 
     lastEncClk = lgGpioRead(gpioHandle, ENC_CLK);
-    SensorData sensors;
+    long encoderTicks = 0;
+    float cmdLeftPwm = 0.0f, cmdRightPwm = 0.0f;
 
-    // <--- CSV: Open file and write column headers
     std::ofstream csvFile("raw_telemetry.csv");
     csvFile << "timestamp_ms,distance_cm,temp_c,pressure_hpa,rain,wet,vibration,encoder_ticks\n";
     auto startClock = std::chrono::steady_clock::now();
 
-    std::cout << "Multi-Sensor Rover Started (Logging to raw_telemetry.csv)..." << std::endl;
+    std::cout << "C++ Hardware Loop Running (Closed-Loop with Fortran)..." << std::endl;
 
     while (true) {
-        sensors.distanceCm = readUltrasonicCm();
-        sensors.isRaining = (lgGpioRead(gpioHandle, RAIN_PIN) == 0);
-        sensors.isHumidWet = (lgGpioRead(gpioHandle, HUMITOR_PIN) == 0);
-        sensors.vibrationDetected = (lgGpioRead(gpioHandle, VIBRATION_PIN) == 1);
-        updateRotaryEncoder(sensors.encoderTicks);
-        readBmp180(sensors.temperatureC, sensors.pressureHpa);
+        // 1. Read hardware sensors
+        float distCm = readUltrasonicCm();
+        bool isRaining = (lgGpioRead(gpioHandle, RAIN_PIN) == 0);
+        bool isWet = (lgGpioRead(gpioHandle, HUMITOR_PIN) == 0);
+        bool vibDetected = (lgGpioRead(gpioHandle, VIBRATION_PIN) == 1);
+        updateRotaryEncoder(encoderTicks);
 
-        // <--- CSV: Calculate elapsed milliseconds and write row
+        float tempC = 0.0f, pressHpa = 0.0f;
+        readBmp180(tempC, pressHpa);
+
+        // 2. Write raw telemetry to CSV for Python cleaner
         auto now = std::chrono::steady_clock::now();
         long elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - startClock).count();
 
-        csvFile << elapsedMs << ","
-                << sensors.distanceCm << ","
-                << sensors.temperatureC << ","
-                << sensors.pressureHpa << ","
-                << sensors.isRaining << ","
-                << sensors.isHumidWet << ","
-                << sensors.vibrationDetected << ","
-                << sensors.encoderTicks << "\n";
-        csvFile.flush(); // Ensures Python can read new lines immediately without buffering lag
+        csvFile << elapsedMs << "," << distCm << "," << tempC << "," << pressHpa << ","
+                << isRaining << "," << isWet << "," << vibDetected << "," << encoderTicks << "\n";
+        csvFile.flush();
 
-        std::cout << "Dist: " << sensors.distanceCm << "cm | "
-                  << "Temp: " << sensors.temperatureC << "C | "
-                  << "Press: " << sensors.pressureHpa << "hPa | "
-                  << "Rain: " << sensors.isRaining << " | "
-                  << "Wet: " << sensors.isHumidWet << " | "
-                  << "Vib: " << sensors.vibrationDetected << " | "
-                  << "Ticks: " << sensors.encoderTicks << std::endl;
-
-        if (sensors.isRaining || sensors.isHumidWet) {
-            std::cout << "[ALERT] Water/Rain detected! Stopping rover." << std::endl;
-            stopRover();
-        } else if (sensors.vibrationDetected) {
-            std::cout << "[ALERT] Impact/Vibration! Backing up." << std::endl;
-            moveBackward();
-            sleepMs(400);
-            stopRover();
-        } else if (sensors.distanceCm < 25.0f) {
-            std::cout << "[NAV] Obstacle ahead! Turning right." << std::endl;
-            moveBackward();
-            sleepMs(250);
-            turnRight();
-            sleepMs(400);
-        } else {
-            moveForward();
+        // 3. Read latest PWM commands returned by Fortran and drive motors
+        if (readMotorCommands(cmdLeftPwm, cmdRightPwm)) {
+            applyMotorCommands(cmdLeftPwm, cmdRightPwm);
+            std::cout << "[" << elapsedMs << "ms] Executing Fortran PWM -> L: "
+                      << cmdLeftPwm << "%, R: " << cmdRightPwm << "%" << std::endl;
         }
 
-        sleepMs(100);
+        sleepMs(50);
     }
 
+    applyMotorCommands(0.0f, 0.0f);
     csvFile.close();
-    stopRover();
     lgI2cClose(i2cHandle);
     lgGpiochipClose(gpioHandle);
     return 0;
