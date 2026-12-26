@@ -1,5 +1,6 @@
 #include <lgpio.h>
 #include <iostream>
+#include <fstream>   // <--- CSV: Required for file output
 #include <thread>
 #include <chrono>
 #include <cstdint>
@@ -73,7 +74,6 @@ void stopRover() {
 }
 
 // --- Sensor Reading Functions ---
-
 float readUltrasonicCm() {
     lgGpioWrite(gpioHandle, US_TRIG, 0);
     sleepUs(2);
@@ -140,7 +140,12 @@ int main() {
     lastEncClk = lgGpioRead(gpioHandle, ENC_CLK);
     SensorData sensors;
 
-    std::cout << "Multi-Sensor Rover Started..." << std::endl;
+    // <--- CSV: Open file and write column headers
+    std::ofstream csvFile("raw_telemetry.csv");
+    csvFile << "timestamp_ms,distance_cm,temp_c,pressure_hpa,rain,wet,vibration,encoder_ticks\n";
+    auto startClock = std::chrono::steady_clock::now();
+
+    std::cout << "Multi-Sensor Rover Started (Logging to raw_telemetry.csv)..." << std::endl;
 
     while (true) {
         sensors.distanceCm = readUltrasonicCm();
@@ -149,6 +154,20 @@ int main() {
         sensors.vibrationDetected = (lgGpioRead(gpioHandle, VIBRATION_PIN) == 1);
         updateRotaryEncoder(sensors.encoderTicks);
         readBmp180(sensors.temperatureC, sensors.pressureHpa);
+
+        // <--- CSV: Calculate elapsed milliseconds and write row
+        auto now = std::chrono::steady_clock::now();
+        long elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - startClock).count();
+
+        csvFile << elapsedMs << ","
+                << sensors.distanceCm << ","
+                << sensors.temperatureC << ","
+                << sensors.pressureHpa << ","
+                << sensors.isRaining << ","
+                << sensors.isHumidWet << ","
+                << sensors.vibrationDetected << ","
+                << sensors.encoderTicks << "\n";
+        csvFile.flush(); // Ensures Python can read new lines immediately without buffering lag
 
         std::cout << "Dist: " << sensors.distanceCm << "cm | "
                   << "Temp: " << sensors.temperatureC << "C | "
@@ -179,6 +198,7 @@ int main() {
         sleepMs(100);
     }
 
+    csvFile.close();
     stopRover();
     lgI2cClose(i2cHandle);
     lgGpiochipClose(gpioHandle);
